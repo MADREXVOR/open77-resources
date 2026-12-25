@@ -963,7 +963,7 @@ local function probeFiles()
         fsReason = tostring(reason or "list_failed")
         local hint = ""
         if fsReason:find("permission_denied", 1, true) ~= nil then
-            hint = " -- add "filesystem.read" and "filesystem.write" to open77.lua"
+            hint = ' -- add "filesystem.read" and "filesystem.write" to open77.lua'
         end
         warn("FILE STORE UNAVAILABLE (" .. fsReason .. ")" .. hint)
         return false

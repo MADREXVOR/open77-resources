@@ -7,7 +7,7 @@
 -- Ported from XyberRP's opx_infinity `avdoor` module, where it ran on the
 -- XyberRP servers; README.md says what each part does and what was measured.
 resource "open77_avdoor"
-version "1.9.0"
+version "1.9.1"
 open77_version ">=0.0.1"
 auto_start true
 

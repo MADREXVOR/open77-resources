@@ -422,7 +422,7 @@ local function planStep(payload)
     if M.WalkOut == nil or M.WalkOut.PlanOn == nil then return nil, 'no exit plan on this client' end
     local frame, source, drift = hullFrame(payload)
     if frame == nil then return nil, 'the hull cannot be read on this game' end
-    local was = { vehicleId = id, seat = payload.seat, record = payload.record }
+    local was = { vehicleId = payload.id, seat = payload.seat, record = payload.record }
     local door = M.SeatDoor(payload.record, payload.seat)
     local walk, exit = M.WalkOutSettings(), M.ExitSettings()
     local best, relaxed, tried = nil, nil, {}
