@@ -33,6 +33,15 @@ Open77PedestrianConfig = {
     activateRadiusM = 120,
     retireRadiusM = 150,
     verticalRangeM = 30,
+    -- Removals (removals.lua): removalsPerTick every removalTickMs, more only when the queue would take longer than
+    -- removalBacklogS to clear; 0 removes at once. The bodies within removalHoldAreaM of the place a player jumped away
+    -- from (removalJumpM between two passes: a teleport) wait removalHoldS; 0 holds nothing.
+    removalsPerTick = math.max(0, math.min(1000, GetConvarInt("open77_pedestrians_removals_per_tick", 3))),
+    removalTickMs = 100,
+    removalBacklogS = 10,
+    removalJumpM = 500,
+    removalHoldS = math.max(0, math.min(60, GetConvarInt("open77_pedestrians_removal_hold_s", 8))),
+    removalHoldAreaM = 200,
     spawnsPerTick = 16,
     spawnsPerPlayerTick = math.max(1, math.min(64, GetConvarInt("open77_pedestrians_spawns_per_player_tick", 4))),
     -- Cells (64 m) of the players' windows the seated scan examines a pass, in rotation (scheduler.lua).

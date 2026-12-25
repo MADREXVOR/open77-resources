@@ -33,24 +33,48 @@ end
 -- (Open77.npcs.positions: seven numbers per NPC in one table), its full rows otherwise (~30 fields,
 -- two sub-tables and the loadout JSON each, 6.4 ms and 1.8 MiB of garbage for 1,400 NPCs). The
 -- rows are kept from pass to pass and refreshed in place.
+-- An NPC waiting for its removal (removals.lua) is left out: its scheduler has let it go.
 local npcRows, npcList, npcRead = {}, {}, 0
+local removals = Open77PedestrianRemovals.new({
+    perTick = Open77PedestrianConfig.removalsPerTick, tickMs = Open77PedestrianConfig.removalTickMs,
+    backlogS = Open77PedestrianConfig.removalBacklogS, jumpM = Open77PedestrianConfig.removalJumpM,
+    holdS = Open77PedestrianConfig.removalHoldS, areaM = Open77PedestrianConfig.removalHoldAreaM,
+}, {
+    now = function() return Open77.time.monotonic() end,
+    remove = function(id) return Open77.npcs.remove(id) end,
+    position = function(id)
+        local npc = Open77.npcs.get(id)
+        if npc then return npc.x, npc.y, npc.bucket end
+    end,
+})
+local function allNpcs()
+    local rows = {}
+    for _, npc in ipairs(Open77.npcs.all()) do
+        if not removals:waiting(npc.id) then rows[#rows + 1] = npc end
+    end
+    return rows
+end
 local function readNpcs()
     local positions = Open77.npcs.positions
-    if type(positions) ~= "function" then return Open77.npcs.all() end
+    if type(positions) ~= "function" then return allNpcs() end
     local flat, count = positions()
-    if type(flat) ~= "table" then return Open77.npcs.all() end
+    if type(flat) ~= "table" then return allNpcs() end
     count = math.tointeger(count) or #flat // 7
     npcRead = npcRead + 1
+    local kept = 0
     for i = 1, count do
         local at = (i - 1) * 7
         local id = flat[at + 1]
-        local row = npcRows[id]
-        if not row then row = { id = id }; npcRows[id] = row end
-        row.x, row.y, row.z, row.yaw = flat[at + 2], flat[at + 3], flat[at + 4], flat[at + 5]
-        row.flags, row.authorityPlayerId, row.read = flat[at + 6], flat[at + 7], npcRead
-        npcList[i] = row
+        if not removals:waiting(id) then
+            local row = npcRows[id]
+            if not row then row = { id = id }; npcRows[id] = row end
+            row.x, row.y, row.z, row.yaw = flat[at + 2], flat[at + 3], flat[at + 4], flat[at + 5]
+            row.flags, row.authorityPlayerId, row.read = flat[at + 6], flat[at + 7], npcRead
+            kept = kept + 1
+            npcList[kept] = row
+        end
     end
-    for i = #npcList, count + 1, -1 do npcList[i] = nil end
+    for i = #npcList, kept + 1, -1 do npcList[i] = nil end
     for id, row in pairs(npcRows) do
         if row.read ~= npcRead then npcRows[id] = nil end
     end
@@ -62,6 +86,7 @@ local api = {
         local now = Open77.time.monotonic()
         if not playerRows or now - playersReadAt > PLAYERS_FRESH_S then
             playerRows, playersReadAt = readPlayers(), now
+            removals:players(playerRows)
         end
         return playerRows
     end,
@@ -79,7 +104,7 @@ local api = {
     end,
     damage = function(id, amount, source, cause) return Open77.npcs.applyDamage(id, amount, source, cause or "shot") end,
     setDamagePolicy = function(id, policy) return Open77.npcs.setDamagePolicy(id, Open77.npcs.damage[policy]) end,
-    remove = function(id) return Open77.npcs.remove(id) end,
+    remove = function(id) return removals:remove(id) end,
     position = function(id)
         local npc = Open77.npcs.get(id)
         return npc and { x = npc.x, y = npc.y, z = npc.z, yaw = npc.yaw }
@@ -240,6 +265,13 @@ CreateThread(function()
         -- also wait the whole period afterwards.
         local spentMs = (api.now() - started) * 1000
         Wait(math.max(0, math.floor(Open77PedestrianConfig.tickMs - spentMs)))
+    end
+end)
+
+CreateThread(function()
+    while not stopping do
+        Wait(Open77PedestrianConfig.removalTickMs)
+        removals:drain()
     end
 end)
 

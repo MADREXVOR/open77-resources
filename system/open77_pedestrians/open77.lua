@@ -1,5 +1,5 @@
 resource "open77_pedestrians"
-version "0.1.0"
+version "0.1.1"
 auto_start true
 reload_policy "local"
 -- The catalogues keep ~40 MB alive and tens of thousands of NPCs add their own: well past the default 64 MB.
@@ -18,6 +18,7 @@ server_scripts {
     "server/spatial.lua",
     "server/seatguard.lua",
     "server/exclusions.lua",
+    "server/removals.lua",
     "server/scheduler.lua",
     "server/crowd.lua",
     "server/main.lua",

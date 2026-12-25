@@ -1,5 +1,5 @@
 resource "open77_traffic"
-version "0.2.0"
+version "0.2.1"
 -- Server-owned population policy, plus one operator panel in front of it.
 --
 -- The span catalog, the population catalog and the controller itself
@@ -28,6 +28,7 @@ shared_scripts {
 server_scripts {
     "server/population-data.lua",
     "server/spans-generated.lua",
+    "server/removals.lua",
     "server.lua",
 }
 

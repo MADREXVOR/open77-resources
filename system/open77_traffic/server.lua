@@ -17,6 +17,15 @@ Open77.tunables.declare(TrafficSettings)
 -- key -> value, read as a bare field at every use site below.
 local CONFIG = Open77.tunables.capture()
 
+-- Retired cars and drivers leave a few at a time (server/removals.lua); 0 removes them at once.
+local removals = TrafficRemovals.new({
+    perTick = math.max(0, math.min(1000, GetConvarInt("open77_traffic_removals_per_tick", 3))),
+    tickMs = 100, backlogS = 10,
+}, {
+    npcs = function(id) return Open77.npcs.remove(id) end,
+    vehicles = function(id) return Open77.vehicles.remove(id) end,
+})
+
 local function finite(value)
     return type(value) == "number" and value == value
         and value ~= math.huge and value ~= -math.huge
@@ -1063,12 +1072,14 @@ end
 -- `stop`/`removeDriver` may answer `driver_not_attached` without changing anything. The NPC removal is
 -- the part that must not be skipped -- nothing else in the world owns that ped
 -- -- and it is the one answer this returns: whether a driver was really
--- removed, so a caller that reports what it did can report that too.
-local function releaseDriver(vehicleId, entry)
+-- removed (or queued to be), so a caller that reports what it did can report
+-- that too. `atOnce` skips the queue: a reset, or this resource stopping.
+local function releaseDriver(vehicleId, entry, atOnce)
     Open77.vehicles.ai.stop(vehicleId)
     Open77.vehicles.ai.removeDriver(vehicleId)
-    if entry.driverId then return Open77.npcs.remove(entry.driverId) == true end
-    return false
+    if not entry.driverId then return false end
+    if atOnce then return Open77.npcs.remove(entry.driverId) == true end
+    return removals:add("npcs", entry.driverId) == true
 end
 
 -- Drops the resource's own bookkeeping for a car it no longer owns: the
@@ -1082,7 +1093,7 @@ end
 
 local function removePair(vehicleId, entry)
     releaseDriver(vehicleId, entry)
-    Open77.vehicles.remove(vehicleId)
+    removals:add("vehicles", vehicleId)
     releaseTracking(vehicleId, entry)
 end
 
@@ -1751,8 +1762,8 @@ local function spawnOne(players)
     end)
 
     if not ok then
-        if driverId then Open77.npcs.remove(driverId) end
-        if vehicleId then Open77.vehicles.remove(vehicleId) end
+        if driverId then removals:add("npcs", driverId) end
+        if vehicleId then removals:add("vehicles", vehicleId) end
         selection.runtime.use[selection.corridorIndex] = nil
         -- Capacity is temporary, not evidence of a bad profile or spawn point.
         -- assert() prefixes the API's error code with its source location.
@@ -2087,7 +2098,7 @@ local function sweepCorpses(now)
         end
         if reason then
             corpses[driverId] = nil
-            if type(npc) == "table" then Open77.npcs.remove(driverId) end
+            if type(npc) == "table" then removals:add("npcs", driverId) end
             log("removed driver corpse %s of car %s reason=%s cause=%s source=%s",
                 tostring(driverId), tostring(corpse.vehicleId), reason, corpse.cause, corpse.source)
         end
@@ -2319,6 +2330,13 @@ local function reportDeferrals(now)
         deferrals.groundMiss)
     resetDeferrals()
 end
+
+CreateThread(function()
+    while not stopping do
+        Wait(100)
+        removals:drain()
+    end
+end)
 
 CreateThread(function()
     while not stopping do
@@ -2864,7 +2882,7 @@ local function resetFleet()
             vehicle = nil
         end
         if entry and owned then
-            if releaseDriver(vehicleId, entry) then removedDrivers = removedDrivers + 1 end
+            if releaseDriver(vehicleId, entry, true) then removedDrivers = removedDrivers + 1 end
         elseif vehicle then
             -- A car the ledger has already released -- a wreck or a handed-over
             -- occupied car. Its driver went with it, but a task that still names
@@ -3208,7 +3226,7 @@ AddEventHandler("onResourceStop", function(name)
     -- passenger cars before host resource cleanup; the host removes other cars.
     for vehicleId, entry in pairs(cars) do
         if playerOccupied(Open77.vehicles.get(vehicleId)) then
-            releaseDriver(vehicleId, entry)
+            releaseDriver(vehicleId, entry, true)
             Open77.vehicles.setPersistent(vehicleId, false)
             Open77.vehicles.setDespawnWhenUnobserved(vehicleId, true)
             releaseTracking(vehicleId, entry)
